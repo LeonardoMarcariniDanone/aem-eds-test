@@ -1,7 +1,7 @@
 .banner.our-promise {
-  --banner-min-height: var(--banner-min-height);
+  --banner-min-height: min(50vw, 620px);
   --banner-art-width: 240px;
-  --banner-art-height: var(--banner-art-height);
+  --banner-art-height: clamp(100px, 12vw, 140px);
   --banner-feature-size: 54px;
 
   padding: 0;
