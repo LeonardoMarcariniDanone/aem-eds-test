@@ -164,17 +164,20 @@ function appendResult(path, status, message, trail) {
   resultsList.append(item);
 }
 
+const slugKey = (value = '') => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 function parseMetadata(document, key) {
-  const normalizedKey = key.toLowerCase();
-  const meta = [...document.querySelectorAll('meta')].find((element) => {
-    const name = (element.getAttribute('name') || element.getAttribute('property') || '').toLowerCase();
-    return name === normalizedKey;
-  });
+  const normalizedKey = slugKey(key);
+  const meta = [...document.querySelectorAll('meta')].find((element) => (
+    slugKey(element.getAttribute('name') || element.getAttribute('property') || '') === normalizedKey
+  ));
   if (meta) return meta.getAttribute('content')?.trim() || '';
 
-  const row = [...document.querySelectorAll('tr, div, p')].find((element) => {
+  // DA metadata block: rows of [key, value]; keys may be authored as "Breadcrumb Title".
+  const rows = document.querySelectorAll('.metadata > div, .metadata tr');
+  const row = [...rows].find((element) => {
     const cells = [...element.children];
-    return cells.length >= 2 && cells[0].textContent.trim().toLowerCase() === normalizedKey;
+    return cells.length >= 2 && slugKey(cells[0].textContent) === normalizedKey;
   });
   return row ? [...row.children][1].textContent.trim() : '';
 }
