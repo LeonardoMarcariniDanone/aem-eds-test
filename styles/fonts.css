@@ -1,5 +1,61 @@
 /* stylelint-disable max-line-length */
 @font-face {
+  font-family: kg-happy;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/KGHAPPY.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: kg-happy-solid;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/KGHAPPYSolidA.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: pangram-rounded;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/PPPangramSansRounded-Medium.woff') format('woff');
+}
+
+@font-face {
+  font-family: pangram-rounded;
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/PPPangramSansRounded-Medium.woff') format('woff');
+}
+
+@font-face {
+  font-family: pangram-rounded;
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/PPPangramSansRounded-MediumItalic.woff') format('woff');
+}
+
+@font-face {
+  font-family: pangram-rounded;
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/PPPangramSansRounded-Semibold.woff') format('woff');
+}
+
+@font-face {
+  font-family: pangram-rounded;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/PPPangramSansRounded-Bold.woff') format('woff');
+}
+
+@font-face {
   font-family: roboto-condensed;
   font-style: normal;
   font-weight: 700;
