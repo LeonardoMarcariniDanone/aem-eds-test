@@ -38,10 +38,10 @@ function entryPath(entry, parentPath, org, repo) {
   let candidate = String(entry.path || entry.url || entry.name || '');
   if (/^https?:\/\//i.test(candidate)) candidate = new URL(candidate).pathname;
   candidate = candidate.replace(/^\/+/, '');
-  const repoPrefix = `${org}/${repo}/`;
-  if (candidate.startsWith(repoPrefix)) candidate = candidate.slice(repoPrefix.length);
-  else if (candidate === `${org}/${repo}`) candidate = '';
-  else if (candidate.startsWith(`${org}/${repo}`)) candidate = candidate.slice(`${org}/${repo}`.length).replace(/^\/+/, '');
+  const repoPrefix = `${org}/${repo}`.toLowerCase();
+  const lowered = candidate.toLowerCase();
+  if (lowered === repoPrefix) candidate = '';
+  else if (lowered.startsWith(`${repoPrefix}/`)) candidate = candidate.slice(repoPrefix.length + 1);
 
   if (!candidate || candidate === String(entry.name || '')) {
     candidate = [parentPath, entry.name].filter(Boolean).join('/');
@@ -87,18 +87,16 @@ export async function listPages({ org, repo, token, rootPath = '/' }) {
 }
 
 export async function readPage({ org, repo, path, token }) {
-  const url = `${CONTENT_API}${apiPath(org, repo, path)}`;
+  const url = `${CONTENT_API}${apiPath(org, repo, path)}.html`;
   const response = await fetch(url, { headers: headers(token, { Accept: 'text/html' }) });
   if (!response.ok) throw new Error(`DA content request failed (${response.status}) for ${path}`);
   return response.text();
 }
 
 export async function writePage({ org, repo, path, token, html }) {
-  const url = `${CONTENT_API}${apiPath(org, repo, path)}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: headers(token, { 'Content-Type': 'text/html' }),
-    body: html,
-  });
+  const url = `${ADMIN_API}/source${apiPath(org, repo, path)}.html`;
+  const body = new FormData();
+  body.append('data', new Blob([html], { type: 'text/html' }));
+  const response = await fetch(url, { method: 'POST', headers: headers(token), body });
   if (!response.ok) throw new Error(`DA content update failed (${response.status}) for ${path}`);
 }
