@@ -64,7 +64,7 @@ export function buildTrail(page, pageIndex, variant = 'default', localePrefix = 
   if (homePage) {
     trail.push({
       path: homePagePath,
-      label: homePage.homeLabel || localeConfig.homeLabel || 'Home',
+      label: homePage.homeLabel || homePage.breadcrumbTitle || localeConfig.homeLabel || 'Home',
       isCurrent: false,
     });
   }
