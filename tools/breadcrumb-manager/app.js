@@ -1,8 +1,8 @@
 import DA_SDK from 'https://da.live/nx/utils/sdk.js';
 import {
   buildTrail, detectLocale, groupPagesByLocale, isWithinPath, normalizePath,
-} from './lib/breadcrumbs.mjs';
-import { listPages, readPage, writePage } from './lib/da-api.mjs';
+} from './lib/breadcrumbs.js';
+import { listPages, readPage, writePage } from './lib/da-api.js';
 
 const $ = (selector) => document.querySelector(selector);
 const authStatus = $('#auth-status');
