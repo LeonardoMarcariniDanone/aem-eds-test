@@ -1,3 +1,4 @@
+// eslint-disable-next-line import/no-unresolved
 import DA_SDK from 'https://da.live/nx/utils/sdk.js';
 import {
   buildTrail, detectLocale, groupPagesByLocale, isWithinPath, normalizePath,
@@ -36,7 +37,9 @@ function readContextFields() {
 function updateButtonState() {
   const context = readContextFields();
   const ready = Boolean(state.token && context.org && context.repo);
-  for (const button of buttons) button.disabled = !ready || button.dataset.running === 'true';
+  buttons.forEach((button) => {
+    button.disabled = !ready || button.dataset.running === 'true';
+  });
   $('#select-page').disabled = !ready || $('#select-page').dataset.loading === 'true';
 }
 
@@ -136,18 +139,21 @@ function appendResult(path, status, message, trail) {
   line.className = 'result-line';
   const statusElement = document.createElement('span');
   statusElement.className = `result-status ${status === 'error' ? 'failure' : 'success'}`;
-  statusElement.textContent = status === 'error' ? '✗' : status === 'skip' ? '–' : '✓';
+  let statusIcon = '✓';
+  if (status === 'error') statusIcon = '✗';
+  if (status === 'skip') statusIcon = '–';
+  statusElement.textContent = statusIcon;
   line.append(statusElement, document.createTextNode(`${path} — ${message}`));
   item.append(line);
 
   if (trail) {
     const rows = document.createElement('ol');
     rows.className = 'preview-rows';
-    for (const step of trail) {
+    trail.forEach((step) => {
       const row = document.createElement('li');
       row.textContent = `${step.isCurrent ? 'Text' : 'Link'}: ${step.label}${step.isCurrent ? '' : ` (${step.path})`}`;
       rows.append(row);
-    }
+    });
     if (!trail.length) {
       const row = document.createElement('li');
       row.textContent = '(empty breadcrumb)';
@@ -160,19 +166,17 @@ function appendResult(path, status, message, trail) {
 
 function parseMetadata(document, key) {
   const normalizedKey = key.toLowerCase();
-  for (const meta of document.querySelectorAll('meta')) {
-    const name = (meta.getAttribute('name') || meta.getAttribute('property') || '').toLowerCase();
-    if (name === normalizedKey) return meta.getAttribute('content')?.trim() || '';
-  }
+  const meta = [...document.querySelectorAll('meta')].find((element) => {
+    const name = (element.getAttribute('name') || element.getAttribute('property') || '').toLowerCase();
+    return name === normalizedKey;
+  });
+  if (meta) return meta.getAttribute('content')?.trim() || '';
 
-  for (const element of document.querySelectorAll('tr, div, p')) {
+  const row = [...document.querySelectorAll('tr, div, p')].find((element) => {
     const cells = [...element.children];
-    if (cells.length < 2) continue;
-    if (cells[0].textContent.trim().toLowerCase() === normalizedKey) {
-      return cells[1].textContent.trim();
-    }
-  }
-  return '';
+    return cells.length >= 2 && cells[0].textContent.trim().toLowerCase() === normalizedKey;
+  });
+  return row ? [...row.children][1].textContent.trim() : '';
 }
 
 function parsePage(path, html) {
@@ -198,7 +202,7 @@ function renderTrail(block, trail) {
   nav.setAttribute('aria-label', 'Breadcrumb');
   const list = document.createElement('ol');
 
-  for (const step of trail) {
+  trail.forEach((step) => {
     const item = document.createElement('li');
     if (step.isCurrent) {
       const current = document.createElement('span');
@@ -212,7 +216,7 @@ function renderTrail(block, trail) {
       item.append(link);
     }
     list.append(item);
-  }
+  });
 
   nav.append(list);
   block.append(nav);
@@ -255,14 +259,15 @@ function getScope() {
 function pageAncestors(path, localePrefix) {
   const segments = normalizePath(path).split('/').filter(Boolean);
   const prefixSegments = localePrefix ? normalizePath(localePrefix).split('/').filter(Boolean).length : 0;
-  const ancestors = [];
-  for (let index = prefixSegments; index < segments.length; index += 1) {
-    ancestors.push(normalizePath(`${localePrefix}/${segments.slice(0, index + 1).join('/')}`));
-  }
+  const ancestors = Array.from(
+    { length: Math.max(segments.length - prefixSegments, 0) },
+    (_, index) => normalizePath(`${localePrefix}/${segments.slice(0, prefixSegments + index + 1).join('/')}`),
+  );
   ancestors.push(normalizePath(`${localePrefix}/index`));
   return ancestors;
 }
 
+/* eslint-disable no-restricted-syntax, no-await-in-loop, no-continue */
 async function run(dryRun) {
   const context = readContextFields();
   const scope = getScope();
@@ -294,10 +299,16 @@ async function run(dryRun) {
 
     for (const [locale, localeTargets] of grouped) {
       appendGroup(locale, localeTargets.length);
-      const localeConfig = state.locales.find((item) => normalizePath(item.prefix) === locale) || {};
+      const localeConfig = state.locales.find(
+        (item) => normalizePath(item.prefix) === locale,
+      ) || {};
 
       for (const path of neededPaths) {
-        if (detectLocale(path, state.locales) !== locale || !pagePaths.has(path) || pageIndex.has(path)) continue;
+        if (
+          detectLocale(path, state.locales) !== locale
+          || !pagePaths.has(path)
+          || pageIndex.has(path)
+        ) continue;
         try {
           const html = await readPage({ ...context, path, token: state.token });
           pageIndex.set(path, parsePage(path, html));
@@ -348,16 +359,17 @@ async function run(dryRun) {
     updateButtonState();
   }
 }
+/* eslint-enable no-restricted-syntax, no-await-in-loop, no-continue */
 
 $('#current-path').addEventListener('input', updateButtonState);
 $('#select-page').addEventListener('click', openPagePicker);
 $('#close-page-picker').addEventListener('click', () => $('#page-picker').close());
 
-for (const radio of document.querySelectorAll('input[name="scope"]')) {
+document.querySelectorAll('input[name="scope"]').forEach((radio) => {
   radio.addEventListener('change', () => {
     $('#folder-path').disabled = radio.value !== 'folder' || !radio.checked;
   });
-}
+});
 
 $('#folder-path').addEventListener('input', updateButtonState);
 $('#dry-run').addEventListener('click', () => run(true));

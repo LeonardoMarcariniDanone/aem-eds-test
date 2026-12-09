@@ -2,7 +2,8 @@ const ADMIN_API = 'https://admin.da.live';
 const CONTENT_API = 'https://content.da.live';
 
 function encodePath(path) {
-  return String(path).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  return String(path).split('/').filter(Boolean).map(encodeURIComponent)
+    .join('/');
 }
 
 function apiPath(org, repo, path) {
@@ -22,10 +23,16 @@ async function requestJson(url, token) {
 
 function entriesFrom(payload) {
   if (Array.isArray(payload)) return payload;
-  for (const key of ['children', 'items', 'entries', 'files']) {
-    if (Array.isArray(payload?.[key])) return payload[key];
-  }
-  return [];
+  const key = ['children', 'items', 'entries', 'files'].find((name) => Array.isArray(payload?.[name]));
+  return key ? payload[key] : [];
+}
+
+// DA lists files with an extension (ext or in the name); entries without one are folders.
+function isExtensionless(entry) {
+  if (entry.ext) return false;
+  const type = String(entry.type || '').toLowerCase();
+  if (type && !['directory', 'dir', 'folder'].includes(type)) return false;
+  return !/\.[a-z0-9]+$/i.test(String(entry.name || entry.path || ''));
 }
 
 function entryIsDirectory(entry) {
@@ -35,12 +42,8 @@ function entryIsDirectory(entry) {
     || isExtensionless(entry);
 }
 
-// DA lists files with an extension (ext or in the name); entries without one are folders.
-function isExtensionless(entry) {
-  if (entry.ext) return false;
-  const type = String(entry.type || '').toLowerCase();
-  if (type && !['directory', 'dir', 'folder'].includes(type)) return false;
-  return !/\.[a-z0-9]+$/i.test(String(entry.name || entry.path || ''));
+function normalizePagePath(path) {
+  return `/${String(path).split('/').filter(Boolean).join('/')}`;
 }
 
 function entryPath(entry, parentPath, org, repo) {
@@ -62,14 +65,13 @@ function entryPath(entry, parentPath, org, repo) {
   return normalizePagePath(candidate);
 }
 
-function normalizePagePath(path) {
-  return `/${String(path).split('/').filter(Boolean).join('/')}`;
-}
-
-export async function listRepositoryContent({ org, repo, token, rootPath = '/' }) {
+export async function listRepositoryContent({
+  org, repo, token, rootPath = '/',
+}) {
   const pages = new Map();
   const folders = new Set();
   const visited = new Set();
+  /* eslint-disable no-restricted-syntax, no-await-in-loop */
   const listDirectory = async (directory) => {
     const normalized = normalizePagePath(directory);
     if (visited.has(normalized)) return;
@@ -81,15 +83,15 @@ export async function listRepositoryContent({ org, repo, token, rootPath = '/' }
       if (entryIsDirectory(entry)) {
         if (path !== '/') folders.add(path);
         await listDirectory(path);
-        continue;
+      } else {
+        const extension = String(entry.ext || '').replace(/^\./, '').toLowerCase();
+        const isHtml = ['html', 'htm'].includes(extension)
+          || /\.html?$/i.test(String(entry.name || entry.path || ''));
+        if (isHtml && path !== '/') pages.set(path, { path });
       }
-
-      const extension = String(entry.ext || '').replace(/^\./, '').toLowerCase();
-      const isHtml = ['html', 'htm'].includes(extension)
-        || /\.html?$/i.test(String(entry.name || entry.path || ''));
-      if (isHtml && path !== '/') pages.set(path, { path });
     }
   };
+  /* eslint-enable no-restricted-syntax, no-await-in-loop */
 
   await listDirectory(rootPath);
   return {
@@ -103,14 +105,18 @@ export async function listPages(options) {
   return pages;
 }
 
-export async function readPage({ org, repo, path, token }) {
+export async function readPage({
+  org, repo, path, token,
+}) {
   const url = `${CONTENT_API}${apiPath(org, repo, path)}.html`;
   const response = await fetch(url, { headers: headers(token, { Accept: 'text/html' }) });
   if (!response.ok) throw new Error(`DA content request failed (${response.status}) for ${path}`);
   return response.text();
 }
 
-export async function writePage({ org, repo, path, token, html }) {
+export async function writePage({
+  org, repo, path, token, html,
+}) {
   const url = `${ADMIN_API}/source${apiPath(org, repo, path)}.html`;
   const body = new FormData();
   body.append('data', new Blob([html], { type: 'text/html' }));
