@@ -194,18 +194,28 @@ function parsePage(path, html) {
 
 function renderTrail(block, trail) {
   block.replaceChildren();
+  const nav = document.createElement('nav');
+  nav.setAttribute('aria-label', 'Breadcrumb');
+  const list = document.createElement('ol');
+
   for (const step of trail) {
-    const row = document.createElement('div');
+    const item = document.createElement('li');
     if (step.isCurrent) {
-      row.textContent = step.label;
+      const current = document.createElement('span');
+      current.setAttribute('aria-current', 'page');
+      current.textContent = step.label;
+      item.append(current);
     } else {
       const link = document.createElement('a');
       link.href = step.path;
       link.textContent = step.label;
-      row.append(link);
+      item.append(link);
     }
-    block.append(row);
+    list.append(item);
   }
+
+  nav.append(list);
+  block.append(nav);
 }
 
 function serializePage(page) {
