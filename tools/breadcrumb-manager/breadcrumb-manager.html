@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Breadcrumb Manager</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <main class="panel">
+      <header class="header">
+        <span class="icon" aria-hidden="true">🍞</span>
+        <div>
+          <h1>Breadcrumb Manager</h1>
+          <p>Generate managed breadcrumb rows for saved pages.</p>
+        </div>
+      </header>
+
+      <div id="auth-status" class="notice" role="status">Connecting to DA…</div>
+
+      <details class="context" open>
+        <summary>Repository context</summary>
+        <div class="context-fields">
+          <label>Organization <input id="org" autocomplete="off" readonly></label>
+          <label>Repository <input id="repo" autocomplete="off" readonly></label>
+          <label class="wide">Page path <input id="current-path" placeholder="/en-ca/example"></label>
+        </div>
+      </details>
+
+      <fieldset id="scope-options">
+        <legend>Scope</legend>
+        <label><input type="radio" name="scope" value="current" checked> Current page only</label>
+        <label><input type="radio" name="scope" value="all"> All pages in repo</label>
+        <label><input type="radio" name="scope" value="folder"> Folder</label>
+        <input id="folder-path" class="folder-path" placeholder="/path/to/folder" aria-label="Folder path" disabled>
+      </fieldset>
+
+      <div class="actions">
+        <button id="dry-run" class="secondary" type="button" disabled>Dry Run</button>
+        <button id="update" type="button" disabled>Update Pages</button>
+      </div>
+      <p class="warning">Updates overwrite the rows inside each opted-in breadcrumb block. Run a dry run first.</p>
+
+      <section class="results" aria-labelledby="results-title">
+        <div class="results-heading">
+          <h2 id="results-title">Results</h2>
+          <button id="clear" class="link-button" type="button">Clear</button>
+        </div>
+        <ol id="results-list" aria-live="polite"></ol>
+      </section>
+    </main>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

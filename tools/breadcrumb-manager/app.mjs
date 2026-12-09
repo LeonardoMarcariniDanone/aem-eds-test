@@ -1,0 +1,284 @@
+import DA_SDK from 'https://da.live/nx/utils/sdk.js';
+import {
+  buildTrail, detectLocale, groupPagesByLocale, isWithinPath, normalizePath,
+} from './lib/breadcrumbs.mjs';
+import { listPages, readPage, writePage } from './lib/da-api.mjs';
+
+const $ = (selector) => document.querySelector(selector);
+const authStatus = $('#auth-status');
+const resultsList = $('#results-list');
+const buttons = [$('#dry-run'), $('#update')];
+const state = { token: '', locales: [], context: {} };
+
+function setAuthStatus(message, kind = '') {
+  authStatus.textContent = message;
+  authStatus.className = `notice ${kind}`.trim();
+}
+
+function updateContextFields() {
+  $('#org').value = state.context.org || '';
+  $('#repo').value = state.context.repo || '';
+}
+
+function readContextFields() {
+  return {
+    org: $('#org').value.trim(),
+    repo: $('#repo').value.trim(),
+    path: normalizePath($('#current-path').value),
+  };
+}
+
+function updateButtonState() {
+  const context = readContextFields();
+  const ready = Boolean(state.token && context.org && context.repo);
+  for (const button of buttons) button.disabled = !ready || button.dataset.running === 'true';
+}
+
+function appendGroup(label, count) {
+  const item = document.createElement('li');
+  item.className = 'group-title';
+  item.textContent = `📁 ${label || 'Non-localized'} (${count} pages)`;
+  resultsList.append(item);
+}
+
+function appendResult(path, status, message, trail) {
+  const item = document.createElement('li');
+  item.className = 'result';
+  const line = document.createElement('div');
+  line.className = 'result-line';
+  const statusElement = document.createElement('span');
+  statusElement.className = `result-status ${status === 'error' ? 'failure' : 'success'}`;
+  statusElement.textContent = status === 'error' ? '✗' : status === 'skip' ? '–' : '✓';
+  line.append(statusElement, document.createTextNode(`${path} — ${message}`));
+  item.append(line);
+
+  if (trail) {
+    const rows = document.createElement('ol');
+    rows.className = 'preview-rows';
+    for (const step of trail) {
+      const row = document.createElement('li');
+      row.textContent = `${step.isCurrent ? 'Text' : 'Link'}: ${step.label}${step.isCurrent ? '' : ` (${step.path})`}`;
+      rows.append(row);
+    }
+    if (!trail.length) {
+      const row = document.createElement('li');
+      row.textContent = '(empty breadcrumb)';
+      rows.append(row);
+    }
+    item.append(rows);
+  }
+  resultsList.append(item);
+}
+
+function parseMetadata(document, key) {
+  const normalizedKey = key.toLowerCase();
+  for (const meta of document.querySelectorAll('meta')) {
+    const name = (meta.getAttribute('name') || meta.getAttribute('property') || '').toLowerCase();
+    if (name === normalizedKey) return meta.getAttribute('content')?.trim() || '';
+  }
+
+  for (const element of document.querySelectorAll('tr, div, p')) {
+    const cells = [...element.children];
+    if (cells.length < 2) continue;
+    if (cells[0].textContent.trim().toLowerCase() === normalizedKey) {
+      return cells[1].textContent.trim();
+    }
+  }
+  return '';
+}
+
+function parsePage(path, html) {
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const breadcrumbBlock = [...document.querySelectorAll('*')]
+    .find((element) => element.classList?.contains('breadcrumb')) || null;
+  const page = {
+    path,
+    breadcrumbTitle: parseMetadata(document, 'breadcrumb-title'),
+    navTitle: parseMetadata(document, 'nav-title'),
+    h1: document.querySelector('h1')?.textContent.trim() || '',
+    homeLabel: parseMetadata(document, 'breadcrumb-home-label'),
+    breadcrumbBlock,
+    html,
+    document,
+  };
+  return page;
+}
+
+function renderTrail(block, trail) {
+  block.replaceChildren();
+  for (const step of trail) {
+    const row = document.createElement('div');
+    if (step.isCurrent) {
+      row.textContent = step.label;
+    } else {
+      const link = document.createElement('a');
+      link.href = step.path;
+      link.textContent = step.label;
+      row.append(link);
+    }
+    block.append(row);
+  }
+}
+
+function serializePage(page) {
+  return `<!doctype html>\n${page.document.documentElement.outerHTML}`;
+}
+
+async function loadLocales() {
+  try {
+    const configUrl = new URL('../../.da/tools/breadcrumb-config.json', import.meta.url);
+    const response = await fetch(configUrl);
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error(`Locale config request failed (${response.status})`);
+    const config = await response.json();
+    if (!Array.isArray(config.locales)) throw new Error('Locale config must contain a locales array');
+    return config.locales.filter((locale) => locale?.prefix);
+  } catch (error) {
+    appendResult('Locale configuration', 'error', `${error.message}; pattern-based locale detection will be used.`);
+    return [];
+  }
+}
+
+function getScope() {
+  const type = document.querySelector('input[name="scope"]:checked').value;
+  const context = readContextFields();
+  if (type === 'current') {
+    if (!context.path || context.path === '/') throw new Error('Current page path is required for this scope.');
+    return { type, path: context.path };
+  }
+  if (type === 'folder') {
+    const path = normalizePath($('#folder-path').value);
+    if (path === '/') throw new Error('Enter a folder path before running this scope.');
+    return { type, path };
+  }
+  return { type };
+}
+
+function pageAncestors(path, localePrefix) {
+  const segments = normalizePath(path).split('/').filter(Boolean);
+  const prefixSegments = localePrefix ? normalizePath(localePrefix).split('/').filter(Boolean).length : 0;
+  const ancestors = [];
+  for (let index = prefixSegments; index < segments.length; index += 1) {
+    ancestors.push(normalizePath(`${localePrefix}/${segments.slice(0, index + 1).join('/')}`));
+  }
+  ancestors.push(normalizePath(`${localePrefix}/index`));
+  return ancestors;
+}
+
+async function run(dryRun) {
+  const context = readContextFields();
+  const scope = getScope();
+  resultsList.replaceChildren();
+  for (const button of buttons) {
+    button.dataset.running = 'true';
+    button.disabled = true;
+  }
+  try {
+    const pages = await listPages({ ...context, token: state.token });
+    const targets = pages.filter((page) => {
+      if (scope.type === 'current') return normalizePath(page.path) === scope.path;
+      if (scope.type === 'folder') return isWithinPath(page.path, scope.path);
+      return true;
+    });
+    if (!targets.length) {
+      appendResult(scope.path || '/', 'error', 'No pages found in the selected scope.');
+      return;
+    }
+
+    const grouped = groupPagesByLocale(targets, state.locales);
+    const pageIndex = new Map();
+    const neededPaths = new Set(targets.map((page) => normalizePath(page.path)));
+    for (const target of targets) {
+      const locale = detectLocale(target.path, state.locales);
+      for (const ancestor of pageAncestors(target.path, locale)) neededPaths.add(ancestor);
+    }
+    const pagePaths = new Set(pages.map((page) => normalizePath(page.path)));
+
+    for (const [locale, localeTargets] of grouped) {
+      appendGroup(locale, localeTargets.length);
+      const localeConfig = state.locales.find((item) => normalizePath(item.prefix) === locale) || {};
+
+      for (const path of neededPaths) {
+        if (detectLocale(path, state.locales) !== locale || !pagePaths.has(path) || pageIndex.has(path)) continue;
+        try {
+          const html = await readPage({ ...context, path, token: state.token });
+          pageIndex.set(path, parsePage(path, html));
+        } catch (error) {
+          pageIndex.set(path, { path, readError: error.message });
+          if (localeTargets.some((target) => normalizePath(target.path) === path)) {
+            appendResult(path, 'error', error.message);
+          }
+        }
+      }
+
+      for (const target of localeTargets) {
+        const page = pageIndex.get(normalizePath(target.path));
+        if (!page || page.readError) continue;
+        if (!page.breadcrumbBlock) {
+          appendResult(page.path, 'skip', 'no breadcrumb block');
+          continue;
+        }
+
+        const variant = page.breadcrumbBlock.classList.contains('no-current') ? 'no-current' : 'default';
+        const trail = buildTrail(page, pageIndex, variant, locale, localeConfig);
+        const updatedPage = parsePage(page.path, page.html);
+        renderTrail(updatedPage.breadcrumbBlock, trail);
+        if (dryRun) {
+          appendResult(page.path, 'success', 'preview', trail);
+          continue;
+        }
+
+        try {
+          await writePage({
+            ...context,
+            path: page.path,
+            token: state.token,
+            html: serializePage(updatedPage),
+          });
+          appendResult(page.path, 'success', 'updated');
+        } catch (error) {
+          appendResult(page.path, 'error', error.message);
+        }
+      }
+    }
+  } catch (error) {
+    appendResult('Run failed', 'error', error.message);
+  } finally {
+    for (const button of buttons) {
+      button.dataset.running = 'false';
+    }
+    updateButtonState();
+  }
+}
+
+for (const input of [$('#org'), $('#repo'), $('#current-path')]) {
+  input.addEventListener('input', updateButtonState);
+}
+
+for (const radio of document.querySelectorAll('input[name="scope"]')) {
+  radio.addEventListener('change', () => {
+    $('#folder-path').disabled = radio.value !== 'folder' || !radio.checked;
+  });
+}
+
+$('#folder-path').addEventListener('input', updateButtonState);
+$('#dry-run').addEventListener('click', () => run(true));
+$('#update').addEventListener('click', () => run(false));
+$('#clear').addEventListener('click', () => resultsList.replaceChildren());
+try {
+  const { context, token } = await DA_SDK;
+  if (!context || !token) throw new Error('The DA SDK did not provide an authenticated context.');
+  const repoValue = String(context.repo || '');
+  const [repoOrg, repoName] = repoValue.split('/');
+  state.context = {
+    org: context.org || context.organization || repoOrg || '',
+    repo: repoName || repoValue,
+  };
+  state.token = token;
+  updateContextFields();
+  setAuthStatus('Authenticated with DA. The tool uses your DA session token for API requests.', 'ready');
+  updateButtonState();
+} catch (error) {
+  setAuthStatus(`Could not initialize the DA SDK: ${error.message}`, 'error');
+}
+state.locales = await loadLocales();

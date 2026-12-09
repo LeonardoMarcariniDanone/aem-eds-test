@@ -1,0 +1,104 @@
+const ADMIN_API = 'https://admin.da.live';
+const CONTENT_API = 'https://content.da.live';
+
+function encodePath(path) {
+  return String(path).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+}
+
+function apiPath(org, repo, path) {
+  const suffix = encodePath(path);
+  return `/${encodeURIComponent(org)}/${encodeURIComponent(repo)}${suffix ? `/${suffix}` : '/'}`;
+}
+
+function headers(token, extra = {}) {
+  return { Authorization: `Bearer ${token}`, ...extra };
+}
+
+async function requestJson(url, token) {
+  const response = await fetch(url, { headers: headers(token, { Accept: 'application/json' }) });
+  if (!response.ok) throw new Error(`DA list request failed (${response.status}) at ${url}`);
+  return response.json();
+}
+
+function entriesFrom(payload) {
+  if (Array.isArray(payload)) return payload;
+  for (const key of ['children', 'items', 'entries', 'files']) {
+    if (Array.isArray(payload?.[key])) return payload[key];
+  }
+  return [];
+}
+
+function entryIsDirectory(entry) {
+  return entry.isDirectory === true
+    || ['directory', 'dir', 'folder'].includes(String(entry.type || '').toLowerCase())
+    || Array.isArray(entry.children);
+}
+
+function entryPath(entry, parentPath, org, repo) {
+  let candidate = String(entry.path || entry.url || entry.name || '');
+  if (/^https?:\/\//i.test(candidate)) candidate = new URL(candidate).pathname;
+  candidate = candidate.replace(/^\/+/, '');
+  const repoPrefix = `${org}/${repo}/`;
+  if (candidate.startsWith(repoPrefix)) candidate = candidate.slice(repoPrefix.length);
+  else if (candidate === `${org}/${repo}`) candidate = '';
+  else if (candidate.startsWith(`${org}/${repo}`)) candidate = candidate.slice(`${org}/${repo}`.length).replace(/^\/+/, '');
+
+  if (!candidate || candidate === String(entry.name || '')) {
+    candidate = [parentPath, entry.name].filter(Boolean).join('/');
+  } else if (parentPath && !candidate.startsWith(`${parentPath}/`) && candidate !== parentPath) {
+    candidate = [parentPath, candidate].filter(Boolean).join('/');
+  }
+
+  candidate = candidate.replace(/\.html?$/i, '').replace(/^\/+|\/+$/g, '');
+  return normalizePagePath(candidate);
+}
+
+function normalizePagePath(path) {
+  return `/${String(path).split('/').filter(Boolean).join('/')}`;
+}
+
+export async function listPages({ org, repo, token, rootPath = '/' }) {
+  const pages = new Map();
+  const visited = new Set();
+  const listDirectory = async (directory) => {
+    const normalized = normalizePagePath(directory);
+    if (visited.has(normalized)) return;
+    visited.add(normalized);
+
+    const response = await requestJson(`${ADMIN_API}/list${apiPath(org, repo, normalized)}`, token);
+    for (const entry of entriesFrom(response)) {
+      const path = entryPath(entry, normalized === '/' ? '' : normalized.slice(1), org, repo);
+      if (entryIsDirectory(entry)) {
+        await listDirectory(path);
+        continue;
+      }
+
+      const extension = String(entry.ext || '').replace(/^\./, '').toLowerCase();
+      const explicitType = String(entry.type || '').toLowerCase();
+      const isHtml = ['html', 'htm'].includes(extension)
+        || /\.html?$/i.test(String(entry.name || entry.path || ''))
+        || (!extension && !['image', 'asset', 'binary'].includes(explicitType));
+      if (isHtml && path !== '/') pages.set(path, { path });
+    }
+  };
+
+  await listDirectory(rootPath);
+  return [...pages.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export async function readPage({ org, repo, path, token }) {
+  const url = `${CONTENT_API}${apiPath(org, repo, path)}`;
+  const response = await fetch(url, { headers: headers(token, { Accept: 'text/html' }) });
+  if (!response.ok) throw new Error(`DA content request failed (${response.status}) for ${path}`);
+  return response.text();
+}
+
+export async function writePage({ org, repo, path, token, html }) {
+  const url = `${CONTENT_API}${apiPath(org, repo, path)}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: headers(token, { 'Content-Type': 'text/html' }),
+    body: html,
+  });
+  if (!response.ok) throw new Error(`DA content update failed (${response.status}) for ${path}`);
+}
