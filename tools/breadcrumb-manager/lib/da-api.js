@@ -31,7 +31,16 @@ function entriesFrom(payload) {
 function entryIsDirectory(entry) {
   return entry.isDirectory === true
     || ['directory', 'dir', 'folder'].includes(String(entry.type || '').toLowerCase())
-    || Array.isArray(entry.children);
+    || Array.isArray(entry.children)
+    || isExtensionless(entry);
+}
+
+// DA lists files with an extension (ext or in the name); entries without one are folders.
+function isExtensionless(entry) {
+  if (entry.ext) return false;
+  const type = String(entry.type || '').toLowerCase();
+  if (type && !['directory', 'dir', 'folder'].includes(type)) return false;
+  return !/\.[a-z0-9]+$/i.test(String(entry.name || entry.path || ''));
 }
 
 function entryPath(entry, parentPath, org, repo) {
@@ -57,8 +66,9 @@ function normalizePagePath(path) {
   return `/${String(path).split('/').filter(Boolean).join('/')}`;
 }
 
-export async function listPages({ org, repo, token, rootPath = '/' }) {
+export async function listRepositoryContent({ org, repo, token, rootPath = '/' }) {
   const pages = new Map();
+  const folders = new Set();
   const visited = new Set();
   const listDirectory = async (directory) => {
     const normalized = normalizePagePath(directory);
@@ -69,21 +79,28 @@ export async function listPages({ org, repo, token, rootPath = '/' }) {
     for (const entry of entriesFrom(response)) {
       const path = entryPath(entry, normalized === '/' ? '' : normalized.slice(1), org, repo);
       if (entryIsDirectory(entry)) {
+        if (path !== '/') folders.add(path);
         await listDirectory(path);
         continue;
       }
 
       const extension = String(entry.ext || '').replace(/^\./, '').toLowerCase();
-      const explicitType = String(entry.type || '').toLowerCase();
       const isHtml = ['html', 'htm'].includes(extension)
-        || /\.html?$/i.test(String(entry.name || entry.path || ''))
-        || (!extension && !['image', 'asset', 'binary'].includes(explicitType));
+        || /\.html?$/i.test(String(entry.name || entry.path || ''));
       if (isHtml && path !== '/') pages.set(path, { path });
     }
   };
 
   await listDirectory(rootPath);
-  return [...pages.values()].sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    pages: [...pages.values()].sort((a, b) => a.path.localeCompare(b.path)),
+    folders: [...folders].sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+export async function listPages(options) {
+  const { pages } = await listRepositoryContent(options);
+  return pages;
 }
 
 export async function readPage({ org, repo, path, token }) {

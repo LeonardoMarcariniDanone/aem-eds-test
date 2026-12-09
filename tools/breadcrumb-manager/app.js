@@ -2,17 +2,22 @@ import DA_SDK from 'https://da.live/nx/utils/sdk.js';
 import {
   buildTrail, detectLocale, groupPagesByLocale, isWithinPath, normalizePath,
 } from './lib/breadcrumbs.js';
-import { listPages, readPage, writePage } from './lib/da-api.js';
+import {
+  listPages, listRepositoryContent, readPage, writePage,
+} from './lib/da-api.js';
 
 const $ = (selector) => document.querySelector(selector);
 const authStatus = $('#auth-status');
 const resultsList = $('#results-list');
 const buttons = [$('#dry-run'), $('#update')];
-const state = { token: '', locales: [], context: {} };
+const state = {
+  token: '', locales: [], context: {}, pageTree: null, pickerPath: '/',
+};
 
 function setAuthStatus(message, kind = '') {
   authStatus.textContent = message;
   authStatus.className = `notice ${kind}`.trim();
+  authStatus.hidden = false;
 }
 
 function updateContextFields() {
@@ -22,8 +27,8 @@ function updateContextFields() {
 
 function readContextFields() {
   return {
-    org: $('#org').value.trim(),
-    repo: $('#repo').value.trim(),
+    org: state.context.org,
+    repo: state.context.repo,
     path: normalizePath($('#current-path').value),
   };
 }
@@ -32,6 +37,89 @@ function updateButtonState() {
   const context = readContextFields();
   const ready = Boolean(state.token && context.org && context.repo);
   for (const button of buttons) button.disabled = !ready || button.dataset.running === 'true';
+  $('#select-page').disabled = !ready || $('#select-page').dataset.loading === 'true';
+}
+
+function parentPath(path) {
+  const segments = normalizePath(path).split('/').filter(Boolean);
+  segments.pop();
+  return segments.length ? `/${segments.join('/')}` : '/';
+}
+
+function pathName(path) {
+  return normalizePath(path).split('/').filter(Boolean).at(-1) || '/';
+}
+
+function renderPagePicker() {
+  const list = $('#picker-list');
+  const currentPath = state.pickerPath;
+  const folders = state.pageTree.folders.filter((folder) => parentPath(folder) === currentPath);
+  const pages = state.pageTree.pages.filter((page) => parentPath(page.path) === currentPath);
+  list.replaceChildren();
+  $('#picker-location').textContent = currentPath;
+  $('#picker-status').textContent = '';
+
+  if (currentPath !== '/') {
+    const upButton = document.createElement('button');
+    upButton.className = 'picker-entry';
+    upButton.type = 'button';
+    upButton.textContent = '← Parent folder';
+    upButton.addEventListener('click', () => {
+      state.pickerPath = parentPath(currentPath);
+      renderPagePicker();
+    });
+    list.append(upButton);
+  }
+
+  folders.forEach((folder) => {
+    const button = document.createElement('button');
+    button.className = 'picker-entry';
+    button.type = 'button';
+    button.textContent = `📁 ${pathName(folder)}`;
+    button.addEventListener('click', () => {
+      state.pickerPath = folder;
+      renderPagePicker();
+    });
+    list.append(button);
+  });
+
+  pages.forEach((page) => {
+    const button = document.createElement('button');
+    button.className = 'picker-entry';
+    button.type = 'button';
+    button.textContent = `📄 ${pathName(page.path)}`;
+    button.addEventListener('click', () => {
+      $('#current-path').value = page.path;
+      $('#page-picker').close();
+      updateButtonState();
+    });
+    list.append(button);
+  });
+
+  if (!folders.length && !pages.length) {
+    $('#picker-status').textContent = 'No folders or HTML pages in this location.';
+  }
+}
+
+async function openPagePicker() {
+  state.pickerPath = '/';
+  state.pageTree = null;
+  $('#picker-list').replaceChildren();
+  $('#picker-location').textContent = '/';
+  $('#picker-status').textContent = 'Loading repository folders and pages…';
+  $('#page-picker').showModal();
+  $('#select-page').dataset.loading = 'true';
+  updateButtonState();
+
+  try {
+    state.pageTree = await listRepositoryContent({ ...readContextFields(), token: state.token });
+    renderPagePicker();
+  } catch (error) {
+    $('#picker-status').textContent = `Could not load repository pages: ${error.message}`;
+  } finally {
+    $('#select-page').dataset.loading = 'false';
+    updateButtonState();
+  }
 }
 
 function appendGroup(label, count) {
@@ -251,9 +339,9 @@ async function run(dryRun) {
   }
 }
 
-for (const input of [$('#org'), $('#repo'), $('#current-path')]) {
-  input.addEventListener('input', updateButtonState);
-}
+$('#current-path').addEventListener('input', updateButtonState);
+$('#select-page').addEventListener('click', openPagePicker);
+$('#close-page-picker').addEventListener('click', () => $('#page-picker').close());
 
 for (const radio of document.querySelectorAll('input[name="scope"]')) {
   radio.addEventListener('change', () => {
@@ -265,6 +353,9 @@ $('#folder-path').addEventListener('input', updateButtonState);
 $('#dry-run').addEventListener('click', () => run(true));
 $('#update').addEventListener('click', () => run(false));
 $('#clear').addEventListener('click', () => resultsList.replaceChildren());
+$('#open-documentation').addEventListener('click', () => $('#author-documentation').showModal());
+$('#close-documentation').addEventListener('click', () => $('#author-documentation').close());
+
 try {
   const { context, token } = await DA_SDK;
   if (!context || !token) throw new Error('The DA SDK did not provide an authenticated context.');
@@ -276,7 +367,7 @@ try {
   };
   state.token = token;
   updateContextFields();
-  setAuthStatus('Authenticated with DA. The tool uses your DA session token for API requests.', 'ready');
+  authStatus.hidden = true;
   updateButtonState();
 } catch (error) {
   setAuthStatus(`Could not initialize the DA SDK: ${error.message}`, 'error');

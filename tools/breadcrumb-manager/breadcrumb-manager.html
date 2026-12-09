@@ -16,18 +16,67 @@
           <h1>Breadcrumb Manager</h1>
           <p>Generate managed breadcrumb rows for saved pages.</p>
         </div>
+        <button id="open-documentation" class="secondary documentation-button" type="button">Documentation</button>
       </header>
 
       <div id="auth-status" class="notice" role="status">Connecting to DA…</div>
 
+      <dialog id="author-documentation" class="author-documentation" aria-labelledby="documentation-title">
+        <div class="picker-header">
+          <h2 id="documentation-title">Author documentation</h2>
+          <button id="close-documentation" class="link-button" type="button">Close</button>
+        </div>
+        <div class="documentation-content">
+          <p>Use Breadcrumb Manager to rebuild breadcrumb rows on saved pages in this repository.</p>
+
+          <h3>Before you start</h3>
+          <ul>
+            <li>Save your page changes first. The tool reads saved content and does not change unsaved editor content.</li>
+            <li>Only pages with a breadcrumb block using the <code>breadcrumb</code> class are updated. Pages without one are skipped.</li>
+            <li>Make sure the pages you want to use as ancestors, including the locale home page, are saved in the repository.</li>
+          </ul>
+
+          <h3>Choose pages</h3>
+          <ul>
+            <li><strong>Current page only:</strong> enter a page path or use <strong>Browse</strong> to select an HTML page.</li>
+            <li><strong>All pages in repo:</strong> process every HTML page in the repository.</li>
+            <li><strong>Folder:</strong> process HTML pages under the entered folder path.</li>
+          </ul>
+
+          <h3>Review and update</h3>
+          <p>Run <strong>Dry Run</strong> first and review the breadcrumb preview in Results. When it looks right, choose <strong>Update Pages</strong> to write the generated rows to saved page content. This replaces the existing rows in each opted-in breadcrumb block.</p>
+
+          <h3>How labels are chosen</h3>
+          <p>For each page, the tool uses the <code>breadcrumb-title</code> metadata, then <code>nav-title</code>, then the first heading, and finally a humanized page path. A home page label uses <code>breadcrumb-home-label</code>, the locale configuration, or “Home” in that order. Add the <code>no-current</code> class to a breadcrumb block to omit its current page from the trail.</p>
+
+          <h3>Locales</h3>
+          <p>Locale prefixes are detected from paths such as <code>/en-ca/</code>. Project-specific prefixes and home labels can be configured in <code>.da/tools/breadcrumb-config.json</code>.</p>
+        </div>
+      </dialog>
+
       <details class="context" open>
         <summary>Repository context</summary>
         <div class="context-fields">
-          <label>Organization <input id="org" autocomplete="off" readonly></label>
-          <label>Repository <input id="repo" autocomplete="off" readonly></label>
-          <label class="wide">Page path <input id="current-path" placeholder="/en-ca/example"></label>
+          <label>Organization <input id="org" autocomplete="off" disabled></label>
+          <label>Repository <input id="repo" autocomplete="off" disabled></label>
+          <label class="wide">Page path
+            <span class="path-control">
+              <input id="current-path" placeholder="/en-ca/example">
+              <button id="select-page" class="secondary" type="button" disabled>Browse</button>
+            </span>
+          </label>
         </div>
       </details>
+
+      <dialog id="page-picker" aria-labelledby="page-picker-title">
+        <div class="picker-header">
+          <h2 id="page-picker-title">Select a page</h2>
+          <button id="close-page-picker" class="link-button" type="button">Close</button>
+        </div>
+        <p id="picker-location" class="picker-location"></p>
+        <div id="picker-list" class="picker-list" aria-live="polite"></div>
+        <p id="picker-status" class="picker-status" role="status"></p>
+      </dialog>
 
       <fieldset id="scope-options">
         <legend>Scope</legend>

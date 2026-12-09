@@ -29,6 +29,10 @@ body {
   font-size: 24px;
 }
 
+.documentation-button {
+  flex: 0 0 auto;
+}
+
 h1,
 h2,
 p {
@@ -89,6 +93,11 @@ legend {
   grid-column: 1 / -1;
 }
 
+.path-control {
+  display: flex;
+  gap: 6px;
+}
+
 input:not([type="radio"]) {
   border: 1px solid #aaa;
   border-radius: 3px;
@@ -145,9 +154,94 @@ button.secondary {
   color: #1473e6;
 }
 
+.path-control button {
+  flex: 0 0 auto;
+}
+
 button:disabled {
   cursor: not-allowed;
   opacity: .5;
+}
+
+dialog {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  max-height: 80vh;
+  max-width: 440px;
+  padding: 14px;
+  width: calc(100% - 32px);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.picker-header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.picker-location {
+  border-bottom: 1px solid #ddd;
+  color: #666;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  padding-bottom: 6px;
+}
+
+.picker-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.picker-entry {
+  background: #fff;
+  border-color: #ddd;
+  color: #242424;
+  flex: initial;
+  text-align: left;
+}
+
+.picker-entry:hover {
+  background: #f3f3f3;
+}
+
+.picker-status {
+  color: #666;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.author-documentation {
+  max-width: 600px;
+}
+
+.documentation-content {
+  max-height: 65vh;
+  overflow-y: auto;
+  padding-top: 8px;
+}
+
+.documentation-content h3 {
+  font-size: 14px;
+  margin: 14px 0 4px;
+}
+
+.documentation-content p {
+  margin: 6px 0;
+}
+
+.documentation-content ul {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.documentation-content li {
+  margin: 4px 0;
 }
 
 .warning {

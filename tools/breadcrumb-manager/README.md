@@ -29,4 +29,5 @@ The app's optional locale configuration can be added at
 ```
 
 Use **Dry Run** before **Update Pages**. A current-page scope requires a path;
-the DA app context is not assumed to be the page being edited.
+the DA app context is not assumed to be the page being edited. Use **Browse**
+next to Page path to select a page from the repository's fetched folder structure.
