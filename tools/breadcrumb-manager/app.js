@@ -197,18 +197,14 @@ function parsePage(path, html) {
 }
 
 function renderTrail(block, trail) {
+  // Plain list inside a single cell: the DA editor schema has no <nav>; the block JS adds it.
   block.replaceChildren();
-  const nav = document.createElement('nav');
-  nav.setAttribute('aria-label', 'Breadcrumb');
   const list = document.createElement('ol');
 
   trail.forEach((step) => {
     const item = document.createElement('li');
     if (step.isCurrent) {
-      const current = document.createElement('span');
-      current.setAttribute('aria-current', 'page');
-      current.textContent = step.label;
-      item.append(current);
+      item.textContent = step.label;
     } else {
       const link = document.createElement('a');
       link.href = step.path;
@@ -218,8 +214,11 @@ function renderTrail(block, trail) {
     list.append(item);
   });
 
-  nav.append(list);
-  block.append(nav);
+  const row = document.createElement('div');
+  const cell = document.createElement('div');
+  cell.append(list);
+  row.append(cell);
+  block.append(row);
 }
 
 function serializePage(page) {

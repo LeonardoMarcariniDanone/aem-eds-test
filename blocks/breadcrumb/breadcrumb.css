@@ -1,0 +1,18 @@
+.breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--body-font-size-s, 0.875rem);
+}
+
+.breadcrumb li:not(:last-child)::after {
+  content: '/';
+  margin-left: 0.5em;
+}
+
+.breadcrumb li[aria-current='page'] {
+  font-weight: 700;
+}

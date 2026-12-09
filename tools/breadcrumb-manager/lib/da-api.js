@@ -1,5 +1,4 @@
 const ADMIN_API = 'https://admin.da.live';
-const CONTENT_API = 'https://content.da.live';
 
 function encodePath(path) {
   return String(path).split('/').filter(Boolean).map(encodeURIComponent)
@@ -108,7 +107,7 @@ export async function listPages(options) {
 export async function readPage({
   org, repo, path, token,
 }) {
-  const url = `${CONTENT_API}${apiPath(org, repo, path)}.html`;
+  const url = `${ADMIN_API}/source${apiPath(org, repo, path)}.html`;
   const response = await fetch(url, { headers: headers(token, { Accept: 'text/html' }) });
   if (!response.ok) throw new Error(`DA content request failed (${response.status}) for ${path}`);
   return response.text();
